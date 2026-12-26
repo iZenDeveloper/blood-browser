@@ -34,15 +34,25 @@ export function findNative(cfg) {
 
 const docker = (args, opts = {}) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 
+function colimaProfile() {
+  try {
+    const all = execFileSync('colima', ['list', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 })
+      .split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((p) => !p.runtime || p.runtime === 'docker').map((p) => p.name);
+    return all.includes('default') ? 'default' : all[0] || '';
+  } catch { return ''; }
+}
+
 function ensureDocker(log) {
   try { docker(['info', '--format', '{{.ServerVersion}}'], { timeout: 15000 }); return; } catch (e) {
     if (e.code === 'ENOENT') throw new Error('No blood-browser program for this system and no Docker. Install one of them, or set BLOOD_BROWSER.');
   }
   let context = '';
   try { context = docker(['context', 'show']).trim(); } catch { /* old docker */ }
-  if (!context.startsWith('colima')) throw new Error('Docker is installed but not running. Start it and try again.');
-  log('starting colima');
-  execFileSync('colima', ['start', ...(context === 'colima' ? [] : ['-p', context.slice(7)])], { stdio: 'ignore', timeout: 300000 });
+  // Stopping Colima switches the context back to "default", so its profile counts too.
+  const profile = context.startsWith('colima') ? context.slice(7) || 'default' : colimaProfile();
+  if (!profile) throw new Error('Docker is installed but not running. Start it and try again.');
+  log(`starting colima (${profile})`);
+  execFileSync('colima', ['start', '-p', profile], { stdio: 'ignore', timeout: 300000 });
 }
 
 export function launch(cfg, log) {
