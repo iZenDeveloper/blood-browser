@@ -1,0 +1,42 @@
+# Real sites, which change and refuse: a report, not a gate. The last Intel Mac program beside the 0.1.1 release.
+name: Live
+
+on:
+  push:
+    branches: [lite]
+    paths: ['lite/test/live.js', '.github/workflows/live.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  live:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15-intel, engine: branch }
+          - { runner: ubuntu-24.04, engine: 0.1.1 }
+    runs-on: ${{ matrix.runner }}
+    name: ${{ matrix.engine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          if [ "$ENGINE" = branch ]; then
+            run=$(gh run list -R "$GITHUB_REPOSITORY" -w mac-x64.yml -s success -L 1 --json databaseId -q '.[0].databaseId')
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n blood-browser-macos-x64 -D browser
+            BLOOD_BROWSER=$PWD/browser/blood-browser; chmod +x "$BLOOD_BROWSER"
+          else
+            npm install --prefix browser --no-audit --no-fund "@context-dot-dev/blood-browser@$ENGINE"
+            BLOOD_BROWSER=$(find "$PWD/browser" -path '*linux-x64*' -type f -name blood-browser)
+          fi
+          export BLOOD_BROWSER
+          node lite/bin/blood-lite.mjs nodejs lite/test/live.js

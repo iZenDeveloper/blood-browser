@@ -4,15 +4,22 @@ const usage = () => execFileSync('ps', ['-axo', 'rss=,time=,command='], { encodi
 const sum = () => `${Math.round(usage().reduce((n, [kb]) => n + Number(kb), 0) / 1024)} MB in ${usage().length} processes, CPU time ${usage().map((u) => u[1]).join(' + ')}`;
 const task = await createTaskSpace('live'), p = task.page('p1');
 console.log('idle:', sum());
-const URL_ = 'https://accounts.google.com/'; let bad = 0, n = 0;
-await p.goto(URL_);
-for (; n < 25; n++) {
+const start = 'https://accounts.google.com/', seen = {};
+await p.goto(start);
+for (let i = 0; i < 25; i++) {
   // As a link would: goto() has a way around.
-  await p.evaluate((u) => { window.old = 1; setTimeout(() => { location.href = u; }, 0); }, URL_);
-  await p.waitForFunction(() => !window.old && document.readyState === 'complete', undefined, { timeout: 20000 });
-  if (await p.evaluate('document.compatMode') !== 'CSS1Compat') bad++;
+  let how;
+  try {
+    await p.evaluate((u) => { window.old = 1; setTimeout(() => { location.href = u; }, 0); }, start);
+    await p.waitForFunction(() => !window.old && document.readyState === 'complete', undefined, { timeout: 15000 });
+    how = await p.evaluate('document.compatMode') === 'CSS1Compat' ? 'whole' : 'damaged';
+  } catch (e) {
+    how = `no load: ${await p.evaluate(() => `${window.old ? 'old page' : 'new page'}, ${document.readyState}, ${document.compatMode}, "${document.title}"`).catch((x) => x.message)}`;
+    await p.goto(start).catch(() => {});
+  }
+  seen[how] = (seen[how] || 0) + 1;
 }
-console.log(`google to google by the page itself: ${bad} of ${n} damaged`);
+console.log('google to google by the page itself:', JSON.stringify(seen));
 for (const u of ['https://vnexpress.net', 'https://tiki.vn', 'https://vietnamkit.com', 'https://lexrails.ai', 'https://www.reddit.com/r/programming/']) {
   const t = performance.now(); let peak = 0; const watch = setInterval(() => { peak = Math.max(peak, usage().reduce((n, [kb]) => n + Number(kb), 0) / 1024); }, 300);
   const how = await p.goto(u, { timeout: 60000 }).then(() => 'ok', (e) => e.message.slice(0, 120)); clearInterval(watch);
