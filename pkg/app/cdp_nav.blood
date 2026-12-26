@@ -231,6 +231,10 @@ priv fn nav_head(mut c: Cdp, mut p: web.Page, head: net.Head) {
     p.host.loads.insert(nav.req, web.Pending { doc: p.top, what: .Document })
     p.host.active += 1
     let waiting = backlog.any({ e => match e { .Head { id, .. } => id.raw == nav.req, _ => false } })
+    // As it left, the old document may have waited for a cookie, storage or a synchronous request. What came
+    // of this response meanwhile is in the backlog again, and newer than what was taken out of it.
+    let late = std.mem.take(mut p.host.backlog)
+    for e in move late { backlog.push(move e) }
     p.host.backlog = move backlog
     let done = head.clone()
     done.wire = .None

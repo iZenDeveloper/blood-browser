@@ -61,7 +61,7 @@ The profile in `~/.blood-lite/profile` holds signed-in cookies, unencrypted and 
 Not in the 0.1.1 release; the program for Intel Macs has them, and so has a build from source.
 
 - Inline handlers (`onclick="…"`) see the page's own variables named `d` and `f`.
-- The start of a document is no longer lost when it arrives while a busy one still stands. It hit about one in four loads of Google's sign-in from another Google page. `goto()` avoids it on 0.1.1 too; a link clicked in a page does not.
+- The start of a document is no longer lost when the one before it reads a cookie or makes a synchronous request as it leaves. It hit about half the moves from one page of Google's sign-in to the next. `goto()` avoids it on 0.1.1 too; a link clicked in a page does not. `test/leaving.js` shows it.
 
 ## Known limits
 

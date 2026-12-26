@@ -100,4 +100,4 @@ jobs:
       - name: Lite tests
         run: |
           export BLOOD_BROWSER="$PWD/blood-browser"
-          cd lite && ENGINE=branch npm test && node bin/blood-lite.mjs nodejs test/parity.js && node bin/blood-lite.mjs stop
+          cd lite && ENGINE=branch npm test && node bin/blood-lite.mjs nodejs test/parity.js && node bin/blood-lite.mjs nodejs test/leaving.js && node bin/blood-lite.mjs stop

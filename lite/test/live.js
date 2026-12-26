@@ -1,4 +1,4 @@
-// By hand, on a real network: `blood-lite nodejs test/live.js`. Loads that lost the start of a document before this fork's fix.
+// By hand, on a real network: `blood-lite nodejs test/live.js`. How Google's sign-in and some heavy sites fare.
 const { execFileSync } = await import('node:child_process');
 const usage = () => execFileSync('ps', ['-axo', 'rss=,time=,command='], { encoding: 'utf8' }).split('\n').filter((l) => /blood-browser|blood-lite\.mjs daemon/.test(l) && !/ps -axo/.test(l)).map((l) => l.trim().split(/\s+/));
 const sum = () => `${Math.round(usage().reduce((n, [kb]) => n + Number(kb), 0) / 1024)} MB in ${usage().length} processes, CPU time ${usage().map((u) => u[1]).join(' + ')}`;
