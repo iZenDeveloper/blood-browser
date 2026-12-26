@@ -354,3 +354,11 @@ test "events: error previews preserve data messages without invoking getters" {
     !invoked && log[0]==='Uncaught Error: details' && log[1]==='Uncaught Error'
     ""","true")?
 }
+
+test "events: an attribute handler sees the page's own d and f" {
+    verify_events("""
+    var d=7,f=8,log='';
+    btn.setAttribute('onclick','log=[d,f,typeof createElement,typeof arguments[1]].join()');btn.onclick(1);
+    log
+    """, "7,8,function,undefined")?
+}

@@ -95,8 +95,9 @@ priv fn compile_handler(mut rt: js.Runtime, r: Ref, name: str) -> js.Value fails
             } else { base.NO_NODE }
         }
     }
-    let prefix = if r == WINDOW { "" } else if mut_form.is_some() { "with(d) with(f) with(this) " } else { "with(d) with(this) " }
-    let header = "(function(d,f){$prefix{ return "
+    // The document and form come through `arguments`: a parameter's name would hide a page's own variable of that name.
+    let prefix = if r == WINDOW { "" } else if mut_form.is_some() { "with(arguments[0]) with(arguments[1]) with(this) " } else { "with(arguments[0]) with(this) " }
+    let header = "(function(){$prefix{ return "
     let body = "function on$name($params) {\n$code\n}"
     let source = "$header$body }})"
     let tree = js.parse.parse(source, .Script, js.parse.Options {}) catch {
