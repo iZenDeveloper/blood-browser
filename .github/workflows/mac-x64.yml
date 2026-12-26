@@ -1,0 +1,102 @@
+# A native program for Intel Macs. Blood has no compiler that runs there, so Linux emits LLVM IR for macos-x64
+# and an Intel Mac compiles, links and tests it. fontcheck is small and tells early whether the way works.
+name: Mac x64
+
+on:
+  push:
+    branches: [mac-x64]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-x64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe-ir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps: &emit
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compiler memory
+        if: github.job == 'ir'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+          sudo swapoff -a || true
+          file=$(sudo mktemp /blood-swap.XXXXXX)
+          sudo fallocate -l 24G "$file" && sudo chmod 600 "$file" && sudo mkswap "$file" >/dev/null && sudo swapon "$file"
+          free -g; df -h /
+      - name: Emit
+        env:
+          ENTRY: ${{ github.job == 'ir' && 'app.main' || 'fontcheck.main' }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang lld fonts-liberation zstd >/dev/null
+          ./install.sh toolchain
+          export PATH="$HOME/.blood/bin:$PATH"
+          (while sleep 60; do free -m | awk 'NR > 1 { printf "%s %s/%s  ", $1, $3, $2 } END { print "" }'; done) &
+          /usr/bin/time -v blood build "$ENTRY" --release --target macos-x64 --emit ir -o "$RUNNER_TEMP/ir" 2>&1 | grep -vE '^\s+(Page size|Signals|Socket|Average|Swaps|Exit|File system)'
+          python3 packaging/mac-x64/prepare.py "$RUNNER_TEMP/ir" "$RUNNER_TEMP/x64"
+          grep -vE '^[0-9]{4}-.*\.ll ' "$RUNNER_TEMP/ir/MANIFEST.txt" | tee "$RUNNER_TEMP/x64/MANIFEST.txt"
+          tar -C "$RUNNER_TEMP/x64" -c . | zstd -T0 -6 -o "$RUNNER_TEMP/ir.tar.zst"
+          ls -lh "$RUNNER_TEMP/ir.tar.zst"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/ir.tar.zst
+          retention-days: 5
+
+  probe:
+    needs: probe-ir
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: probe-ir
+      - run: |
+          mkdir ir && zstd -dc ir.tar.zst | tar -x -C ir
+          packaging/mac-x64/link.sh ir fontcheck
+          file fontcheck; otool -L fontcheck
+          ./fontcheck 2>&1 | head -20 || true
+
+  ir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps: *emit
+
+  build:
+    needs: ir
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: ir
+      - name: Compile and link
+        run: |
+          mkdir ir && zstd -dc ir.tar.zst | tar -x -C ir
+          packaging/mac-x64/link.sh ir blood-browser
+          otool -L blood-browser
+          ./blood-browser version && ./blood-browser doctor
+      - uses: actions/upload-artifact@v7
+        with:
+          name: blood-browser-macos-x64
+          path: blood-browser
+      - name: Smoke tests
+        run: |
+          node tests/smoke/smoke.mjs "$PWD/blood-browser" --js
+          node packaging/font-smoke.mjs "$PWD/blood-browser"
+      - name: Lite tests
+        run: |
+          export BLOOD_BROWSER="$PWD/blood-browser"
+          cd lite && ENGINE=branch npm test && node bin/blood-lite.mjs nodejs test/parity.js && node bin/blood-lite.mjs stop
