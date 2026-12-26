@@ -15,5 +15,8 @@ export async function runScript(code) {
     try { Object.assign(globalThis, globals); await import(pathToFileURL(file)); } finally { fs.rmSync(file, { force: true }); }
   } catch (e) { console.error(e.stack?.includes(e.message) && !e.code ? e.stack.split('\n').slice(0, 4).join('\n') : `${e.code ? `${e.code}: ` : ''}${e.message}`); status = 1; }
   if (used.size) await report().then((l) => console.log(l), () => {});
-  c.close(); return status;
+  c.close();
+  // The script is over, whatever timers it left behind.
+  process.exitCode = status; process.stderr.write('', () => process.stdout.write('', () => process.exit(status)));
+  return status;
 }

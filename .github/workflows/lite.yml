@@ -28,32 +28,22 @@ jobs:
           export BLOOD_BROWSER
           cd lite && npm test && node bin/blood-lite.mjs nodejs test/parity.js && node bin/blood-lite.mjs stop
 
-  engine:
+  # The browser itself is built and tested by the Mac x64 workflow, whose way needs far less memory.
+  unit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Compiler memory and dependencies
         run: |
-          sudo fallocate -l 16G "$RUNNER_TEMP/swap" && sudo chmod 600 "$RUNNER_TEMP/swap" && sudo mkswap "$RUNNER_TEMP/swap" >/dev/null && sudo swapon "$RUNNER_TEMP/swap"
-          sudo apt-get update -qq && sudo apt-get install -y -qq clang lld fonts-liberation binutils >/dev/null
-      - name: Build
-        run: |
-          export PATH="$HOME/.blood/bin:$HOME/.local/bin:$PATH"
-          BLOOD_SYSROOT="$(./packaging/glibc/sysroot.sh x64 "$RUNNER_TEMP/sysroot")"
-          export BLOOD_SYSROOT BLOOD_CC="$GITHUB_WORKSPACE/packaging/glibc/clang"
-          ./install.sh build
-      - name: Smoke and lite tests
-        run: |
-          export BLOOD_BROWSER="$HOME/.local/bin/blood-browser"
-          node tests/smoke/smoke.mjs "$BLOOD_BROWSER" --js
-          cd lite && ENGINE=branch npm test && node bin/blood-lite.mjs nodejs test/parity.js && node bin/blood-lite.mjs stop
-      - uses: actions/upload-artifact@v7
-        with:
-          name: blood-browser-linux-x64
-          path: ~/.local/bin/blood-browser
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+          sudo swapoff -a || true
+          file=$(sudo mktemp /blood-swap.XXXXXX)
+          sudo fallocate -l 24G "$file" && sudo chmod 600 "$file" && sudo mkswap "$file" >/dev/null && sudo swapon "$file"
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang lld fonts-liberation >/dev/null
+          ./install.sh toolchain
       - name: Unit tests
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
