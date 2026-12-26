@@ -63,6 +63,13 @@ test('clicks wait for elements to appear and to be uncovered', async () => {
   await p.goto(`${base}/late`); await p.click('text=Late'); assert.equal(await p.evaluate('window.hit'), 1);
   await p.goto(`${base}/cover`); await p.click('text=Under'); assert.equal(await p.evaluate('window.hit'), 1);
 });
+test('goto() to a fragment keeps the document; elsewhere it makes a new one', async () => {
+  await p.goto(`${base}/two`); await p.evaluate('window.mark=1'); await p.goto(`${base}/two#x`); assert.equal(await p.evaluate('window.mark+location.hash'), '1#x');
+  await p.goto(`${base}/two`); assert.equal(await p.evaluate('typeof window.mark'), 'undefined');
+});
+test('text= looks past hidden matches', async () => {
+  await p.goto(`data:text/html,<b style="display:none">Menu</b><button onclick="window.hit=1">Menu</button>`); await p.click('text=Menu'); assert.equal(await p.evaluate('window.hit'), 1);
+});
 test('a frame far down the page can be clicked', async () => {
   await p.goto(`${base}/outer`); await p.waitForSelector('text=Late'); await p.click('text=Late');
   assert.equal(await p.evaluate('frames[0].hit'), 1);

@@ -144,7 +144,7 @@ export class Viewer {
         const side = (n) => Math.round(Math.min(Math.max(num(n), 280), 2000));
         v.size = { width: side(a.width), height: side(a.height) }; await this.watch(v); return {};
       }
-      case 'back': { const h = await this.cdp(v, 'Page.getNavigationHistory'); if (h.currentIndex > 0) await this.cdp(v, 'Page.navigateToHistoryEntry', { entryId: h.entries[h.currentIndex - 1].id }); return {}; }
+      case 'back': { const h = await this.cdp(v, 'Page.getNavigationHistory'); const to = h.entries.slice(0, h.currentIndex).reverse().find((e) => e.url !== 'about:blank'); if (to) await this.cdp(v, 'Page.navigateToHistoryEntry', { entryId: to.id }); return {}; }
       case 'reload': await this.cdp(v, 'Page.reload'); return {};
       case 'page': if (v.space.pages.has(a.label)) { v.label = a.label; await this.watch(v); } return {};
       case 'dialog': await this.cdp(v, 'Page.handleJavaScriptDialog', { accept: !!a.accept, promptText: a.text }); return {};

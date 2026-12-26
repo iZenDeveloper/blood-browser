@@ -46,6 +46,8 @@ The link carries a random key in its fragment and dies when control goes back. T
 |---|---|---|
 | `browser` | `BLOOD_BROWSER` | found on PATH or in npm; `docker` forces Docker |
 | `image` | `BLOOD_LITE_IMAGE` | the 0.1.1 release |
+| `dockerBrowser` | `BLOOD_LITE_DOCKER_BROWSER` | a Linux `blood-browser` to run in the container instead of the image's, such as this fork's CI artifact |
+| `dockerMemory` | `BLOOD_LITE_DOCKER_MEMORY` | `1400m` |
 | `viewHost`, `viewPort` | `BLOOD_LITE_VIEW_HOST`, `BLOOD_LITE_VIEW_PORT` | `127.0.0.1`, `9388` |
 | `idleMinutes` | `BLOOD_LITE_IDLE_MINUTES` | 30 |
 | `proxy` | `BLOOD_LITE_PROXY` | |
@@ -53,6 +55,17 @@ The link carries a random key in its fragment and dies when control goes back. T
 | | `BLOOD_LITE_HOME` | `~/.blood-lite` |
 
 The profile in `~/.blood-lite/profile` holds signed-in cookies, unencrypted and readable only by you. Treat it like a password.
+
+## Engine fixes in this fork
+
+Not in the 0.1.1 release; use the `blood-browser-linux-x64` artifact of the Lite workflow, or build from source.
+
+- Inline handlers (`onclick="…"`) see the page's own variables named `d` and `f`.
+- The start of a document is no longer lost when it arrives while a busy one still stands. It hit about one in four loads of Google's sign-in from another Google page. `goto()` avoids it on 0.1.1 too; a link clicked in a page does not.
+
+## Known limits
+
+- Some heavy pages (reddit.com) take well over 1 GB and crash; the Page comes back with `goto()`.
 
 ## Not there
 

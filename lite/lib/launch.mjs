@@ -69,10 +69,12 @@ export function launch(cfg, log) {
   const name = `blood-lite-${process.pid}`;
   const uid = process.getuid?.() ?? 65534, gid = process.getgid?.() ?? 65534;
   log(`docker ${cfg.image} as ${name}`);
+  // A limit of its own: a page that eats memory must not take other containers down with it.
   // The pipe is the container's stdin and stdout: nothing is published. The files directory has the same path inside.
   const child = spawn('docker', ['run', '-i', '--rm', '--init', '--name', name, '--user', `${uid}:${gid}`,
     '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--add-host', 'host.docker.internal:host-gateway',
-    '-v', `${PROFILE}:/profile`, '-v', `${FILES}:${FILES}`, '-e', 'HOME=/tmp', '--entrypoint', 'bash', cfg.image,
+    '-v', `${PROFILE}:/profile`, '-v', `${FILES}:${FILES}`, ...(cfg.dockerBrowser ? ['-v', `${cfg.dockerBrowser}:/usr/local/bin/blood-browser:ro`] : []),
+    '--memory', cfg.dockerMemory, '--memory-swap', cfg.dockerMemory, '-e', 'HOME=/tmp', '--entrypoint', 'bash', cfg.image,
     '-c', 'exec blood-browser "$@" 3<&0 4>&1 </dev/null 1>&2', 'blood-lite', ...flags, '--user-data-dir=/profile',
   ], { stdio: ['pipe', 'pipe', 'pipe'] });
   return {

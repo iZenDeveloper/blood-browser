@@ -70,7 +70,7 @@ export function install() {
     if (ref) { const e = refs.get(+ref[1])?.deref(); return e?.isConnected ? [e] : []; }
     let nth = null; const m = />>\s*nth=(-?\d+)$/.exec(sel); if (m) { nth = +m[1]; sel = sel.slice(0, m.index).trim(); }
     let out;
-    if (sel.startsWith('text=')) out = matchText(sel.slice(5), all());
+    if (sel.startsWith('text=')) { const m = matchText(sel.slice(5), all()), seen = m.filter(shown); out = seen.length ? seen : m; }
     else if (/^(xpath=|\/\/)/.test(sel)) {
       const r = document.evaluate(sel.replace(/^xpath=/, ''), document, null, 7, null);
       out = Array.from({ length: r.snapshotLength }, (_, i) => r.snapshotItem(i)).filter((n) => n.nodeType === 1);

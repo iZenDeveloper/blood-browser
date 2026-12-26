@@ -23,6 +23,8 @@ export function config() {
   return {
     browser: env.BLOOD_BROWSER || file.browser || '',
     image: env.BLOOD_LITE_IMAGE || file.image || 'ghcr.io/context-dot-dev/blood-browser:0.1.1',
+    dockerBrowser: env.BLOOD_LITE_DOCKER_BROWSER || file.dockerBrowser || '',
+    dockerMemory: env.BLOOD_LITE_DOCKER_MEMORY || file.dockerMemory || '1400m',
     viewHost: env.BLOOD_LITE_VIEW_HOST || file.viewHost || '127.0.0.1',
     viewPort: Number(env.BLOOD_LITE_VIEW_PORT ?? file.viewPort ?? 9388),
     viewport: file.viewport || { width: 1280, height: 800 },
