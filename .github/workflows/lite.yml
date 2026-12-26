@@ -1,0 +1,60 @@
+# blood-lite against the released browser, and the engine of this branch.
+name: Lite
+
+on:
+  push:
+    branches: [lite]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  released:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund @context-dot-dev/blood-browser@0.1.1
+          BLOOD_BROWSER="$(find "$RUNNER_TEMP/browser" -path '*linux-x64*' -type f -name blood-browser)"
+          export BLOOD_BROWSER
+          cd lite && npm test && node bin/blood-lite.mjs nodejs test/parity.js && node bin/blood-lite.mjs stop
+
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compiler memory and dependencies
+        run: |
+          sudo fallocate -l 16G "$RUNNER_TEMP/swap" && sudo chmod 600 "$RUNNER_TEMP/swap" && sudo mkswap "$RUNNER_TEMP/swap" >/dev/null && sudo swapon "$RUNNER_TEMP/swap"
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang lld fonts-liberation binutils >/dev/null
+      - name: Build
+        run: |
+          export PATH="$HOME/.blood/bin:$HOME/.local/bin:$PATH"
+          BLOOD_SYSROOT="$(./packaging/glibc/sysroot.sh x64 "$RUNNER_TEMP/sysroot")"
+          export BLOOD_SYSROOT BLOOD_CC="$GITHUB_WORKSPACE/packaging/glibc/clang"
+          ./install.sh build
+      - name: Smoke and lite tests
+        run: |
+          export BLOOD_BROWSER="$HOME/.local/bin/blood-browser"
+          node tests/smoke/smoke.mjs "$BLOOD_BROWSER" --js
+          cd lite && ENGINE=branch npm test && node bin/blood-lite.mjs nodejs test/parity.js && node bin/blood-lite.mjs stop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: blood-browser-linux-x64
+          path: ~/.local/bin/blood-browser
+      - name: Unit tests
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          BLOOD_TEST_COHORT=1 BLOOD_TEST_VM=1 blood test --all-reaching

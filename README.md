@@ -26,6 +26,8 @@
   <a href="#docs">Docs</a>
 </p>
 
+> **This fork** adds [`lite/`](lite/README.md): persistent task spaces, ref snapshots, a kept sign-in and a phone hand-off for agents, with ego lite's script API.
+
 ## Quickstart
 
 **Windows x64** — Download and review [install.ps1](https://github.com/context-dot-dev/blood-browser/releases/latest/download/install.ps1) from the latest release, then run it from the download directory in x64 PowerShell.

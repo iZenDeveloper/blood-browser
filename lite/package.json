@@ -1,0 +1,11 @@
+{
+  "name": "blood-lite",
+  "version": "0.1.0",
+  "description": "Persistent task spaces, ref snapshots and remote hand-off for agents, on top of Blood Browser",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "bin": { "blood-lite": "./bin/blood-lite.mjs" },
+  "scripts": { "test": "node --test test/lite.test.mjs" }
+}
