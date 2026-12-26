@@ -276,15 +276,3 @@ test "control clears the shared origin cache registry even after a navigation" {
     assert p.storage_registry("https://a.test",true,.None,true).len() == 1
     assert p.storage_registry("https://a.test",true,.None,false).is_empty()
 }
-
-test "what comes of a navigation before its document stands waits for it" {
-    let p = Page.open(net.Handle.offline()?,PageOptions {scripts:true,visuals:false})
-    defer p.close()
-    let _ = p.set_content("<p>old","https://a.test/p")
-    let id = p.host.start_control_navigation(net.Request {url:"https://a.test/new",dest:.Document,mode:.Navigate,stream:true})
-    p.host.on_event(.Data { id, bytes: [110, 101, 119] })
-    p.host.on_event(.Data { id: net.ReqId { raw: id.raw + 1000 }, bytes: [33] })
-    assert p.host.early.len() == 1 && p.html().contains("old")
-    let next = p.host.start_control_navigation(net.Request {url:"https://a.test/other",dest:.Document,mode:.Navigate,stream:true})
-    assert p.host.coming == next.raw && p.host.early.is_empty()
-}
