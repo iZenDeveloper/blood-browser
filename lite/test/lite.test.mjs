@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'bl-'));
 Object.assign(process.env, { BLOOD_LITE_HOME: HOME, BLOOD_LITE_VIEW_PORT: '0' });
 const { api } = await import('../lib/client.mjs');
+const { built } = await import('../lib/launch.mjs');
 const { tailscale } = await import('../lib/viewer.mjs');
 const BIN = fileURLToPath(new URL('../bin/blood-lite.mjs', import.meta.url));
 const cli = (args, input = '') => new Promise((done) => { const p = spawn(process.execPath, [BIN, ...args]); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; }); p.on('close', (code) => done({ code, out })); p.stdin.end(input); });
@@ -156,6 +157,11 @@ test('MCP lists and runs the tools', async () => {
 });
 test('files are private to the user and no debugging port is open', async () => {
   assert.equal(fs.statSync(HOME).mode & 0o77, 0); assert.equal(fs.statSync(path.join(HOME, 'daemon.sock')).mode & 0o77, 0);
+});
+test('only programs for this system count', () => {
+  const f = path.join(HOME, 'prog'), head = (...n) => { const b = Buffer.alloc(20); n.forEach((v, i) => b.writeUInt32LE(v, i * 4)); fs.writeFileSync(f, b); };
+  head(0xfeedfacf, 0x01000007); assert.ok(built(f, 'darwin', 'x64')); assert.ok(!built(f, 'darwin', 'arm64')); assert.ok(!built(f, 'linux', 'x64'));
+  fs.writeFileSync(f, '#!/usr/bin/env node\n// a launcher'); assert.ok(!built(f, 'darwin', 'x64'));
 });
 test('Tailscale addresses are recognised', () => {
   const nic = (address) => ({ x: [{ family: 'IPv4', address }] });

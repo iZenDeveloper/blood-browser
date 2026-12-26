@@ -4,9 +4,17 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FILES, PROFILE } from './paths.mjs';
+import { FILES, HOME, PROFILE } from './paths.mjs';
 
 const executable = (p) => { try { fs.accessSync(p, fs.constants.X_OK); return fs.statSync(p).isFile(); } catch { return false; } };
+
+/** Whether a file is a program for this system. Intel Macs often have arm64 ones about: upstream publishes no other. */
+export function built(file, platform = process.platform, arch = process.arch) {
+  const b = Buffer.alloc(20), fd = fs.openSync(file, 'r');
+  try { fs.readSync(fd, b, 0, 20, 0); } finally { fs.closeSync(fd); }
+  if (platform === 'darwin') return b.readUInt32LE(0) === 0xfeedfacf && b.readUInt32LE(4) === (arch === 'arm64' ? 0x0100000c : 0x01000007);
+  return b.readUInt32BE(0) === 0x7f454c46 && b.readUInt16LE(18) === (arch === 'arm64' ? 0xb7 : 0x3e);
+}
 
 export function findNative(cfg) {
   if (cfg.browser === 'docker') return '';
@@ -14,13 +22,11 @@ export function findNative(cfg) {
     if (!executable(cfg.browser)) throw new Error(`No executable browser at ${cfg.browser}`);
     return cfg.browser;
   }
-  // There is no program for Intel Macs; anything on PATH there would be a wrong-architecture file.
-  if (process.platform === 'darwin' && process.arch === 'x64') return '';
-  const dirs = [path.join(os.homedir(), '.local/bin'), ...(process.env.PATH || '').split(path.delimiter)];
+  const dirs = [path.join(HOME, 'bin'), path.join(os.homedir(), '.local/bin'), ...(process.env.PATH || '').split(path.delimiter)];
   for (const d of dirs) if (d && executable(path.join(d, 'blood-browser'))) {
     const p = path.join(d, 'blood-browser');
     // npm's launcher is a script that would not pass the pipe on.
-    if (fs.readFileSync(p).subarray(0, 2).toString() !== '#!') return p;
+    if (built(p)) return p;
   }
   const pkg = `@context-dot-dev/blood-browser-${process.platform}-${process.arch}`;
   for (const from of [import.meta.url, path.join(process.cwd(), 'x.js')]) {

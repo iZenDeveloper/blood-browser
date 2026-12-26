@@ -24,7 +24,7 @@ script ── unix socket ── daemon ── pipe ── blood-browser
 
 - **The daemon** starts with the first script and holds the browser, the spaces and their pages. It exits after 30 minutes without either.
 - **No debugging port.** The browser is driven over a pipe. In Docker that pipe is the container's stdin and stdout, and nothing is published.
-- **Intel Macs** have no Blood program, so there it runs in Docker, starting Colima if that is the stopped Docker context.
+- **Intel Macs** have no upstream program. This fork builds one ([packaging/mac-x64](../packaging/mac-x64)): put it at `~/.blood-lite/bin/blood-browser`. Without it the browser runs in Docker, starting Colima if need be, which costs a virtual machine.
 - **Refs and selectors** live in an isolated world, out of the page's sight.
 - **While the user has control** the daemon refuses every command of every script for that space, so what they type is not readable then. Snapshots never print password fields.
 
@@ -44,7 +44,7 @@ The link carries a random key in its fragment and dies when control goes back. T
 
 | Key | Variable | Default |
 |---|---|---|
-| `browser` | `BLOOD_BROWSER` | found on PATH or in npm; `docker` forces Docker |
+| `browser` | `BLOOD_BROWSER` | `~/.blood-lite/bin`, PATH or npm; `docker` forces Docker |
 | `image` | `BLOOD_LITE_IMAGE` | the 0.1.1 release |
 | `dockerBrowser` | `BLOOD_LITE_DOCKER_BROWSER` | a Linux `blood-browser` to run in the container instead of the image's, such as this fork's CI artifact |
 | `dockerMemory` | `BLOOD_LITE_DOCKER_MEMORY` | `1400m` |
