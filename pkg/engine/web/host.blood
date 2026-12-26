@@ -457,6 +457,9 @@ pub linear struct Host {
     pub font: FontState
     /// Events that came while something waited for others: handled first.
     pub backlog: Vec<net.Event>
+    /// The request of a navigation while the old document still stands, and what has come of its body already.
+    pub coming: u64 = 0
+    pub early: Vec<net.Event> = []
     pub bound: Vec<BoundEvent>
     /// Things a person debugging the page would want to know: failed loads, script errors.
     pub notes: Vec<str>

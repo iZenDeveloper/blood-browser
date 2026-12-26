@@ -46,6 +46,9 @@ pub fn Host.on_event(mut h: Host, move ev: net.Event) {
         }
         if p.what is .Bound { api, token } { bound = .Some((p.doc, api, token)) }
     } else {
+        // A busy old document can take the first of the next one's body in the same turn as its head,
+        // before the head has made room for it. `nav_head` puts these back.
+        if h.coming != 0 && id == h.coming && ev is .Data | .Done | .Failed { h.early.push(move ev) }
         return
     }
     timing_event(mut h, id, doc, ev)

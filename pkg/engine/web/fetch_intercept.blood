@@ -33,8 +33,10 @@ priv fn service_request(mut h:Host, reg:u32, move req:net.Request) -> net.ReqId 
 /// new document is installed, not while the old origin is still running.
 pub fn Host.start_control_navigation(mut h:Host,move req:net.Request) -> net.ReqId {
     let reg = service_route(mut h,req)
-    if reg == NO_SLOT { return h.io.start(move req) }
-    service_begin(mut h,reg,move req,true)
+    let id = if reg == NO_SLOT { h.io.start(move req) } else { service_begin(mut h,reg,move req,true) }
+    h.coming = id.raw
+    h.early.clear()
+    id
 }
 
 pub fn Host.cancel_control_navigation(mut h:Host,id:u64) {

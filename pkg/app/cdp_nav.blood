@@ -221,6 +221,8 @@ priv fn nav_head(mut c: Cdp, mut p: web.Page, head: net.Head) {
     if nav.session != 0 { c.answer(nav.session, nav.cmd, .Ok("{\"frameId\":\"$fid\",\"loaderId\":\"${nav.loader}\"}")) }
     // Events of this response that wait in the backlog must survive the change of documents.
     let backlog = std.mem.take(mut p.host.backlog)
+    let early = std.mem.take(mut p.host.early)
+    p.host.coming = 0
     let get = c.net.reqs.get_view(nav.req) is .Some(r) && r.req.method == "GET"
     replace_document(mut c, mut p, nav.url, nav.loader)
     c.parkable = get && head.status == 200 && (nav.url.starts_with("https://") || nav.url.starts_with("http://"))
@@ -231,7 +233,8 @@ priv fn nav_head(mut c: Cdp, mut p: web.Page, head: net.Head) {
     p.host.loads.insert(nav.req, web.Pending { doc: p.top, what: .Document })
     p.host.active += 1
     let waiting = backlog.any({ e => match e { .Head { id, .. } => id.raw == nav.req, _ => false } })
-    p.host.backlog = move backlog
+    for e in move backlog { early.push(move e) }
+    p.host.backlog = move early
     let done = head.clone()
     done.wire = .None
     // The page took redirects apart itself, so tell it the address it asked for last.
@@ -254,6 +257,9 @@ priv fn nav_failed(mut c: Cdp, mut p: web.Page, error: str) {
     if c.driver.session != 0 && error != "net::ERR_ABORTED" { c.driver.failed = base.own(error) }
     let .Some(nav) = c.nav.clone() else { return }
     c.nav = .None
+    // A download goes on without a document to wait for.
+    p.host.coming = 0
+    p.host.early.clear()
     c.opening = false
     if error != "net::ERR_ABORTED" && !c.nav_file { c.unreached = nav.url.clone() }
     let fid = c.frames[0].id.clone()

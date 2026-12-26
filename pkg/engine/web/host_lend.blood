@@ -45,6 +45,8 @@ priv fn lend_host(mut a: Host, mut b: Host) {
     std.mem.swap(mut a.db, mut b.db)
     std.mem.swap(mut a.font, mut b.font)
     std.mem.swap(mut a.backlog, mut b.backlog)
+    std.mem.swap(mut a.coming, mut b.coming)
+    std.mem.swap(mut a.early, mut b.early)
     std.mem.swap(mut a.bound, mut b.bound)
     std.mem.swap(mut a.notes, mut b.notes)
     std.mem.swap(mut a.rejection_counts, mut b.rejection_counts)
