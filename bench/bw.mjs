@@ -22,4 +22,5 @@ const p={label:'p1',goto:async u=>{const r=await call('navigate',{url:u});await 
  waitForEvent:n=>{const x=Promise.reject(Error('unsupported: '+n));x.catch(()=>{});return x},mouse:{click:no('mouse')},keyboard:{type:no('keyboard'),press:async k=>{if(k!=='Enter'||!last)throw Error('unsupported: keyboard');await call('submit',last)}},close:async()=>{}};
 Object.assign(globalThis,{BAREWEB:1,createTaskSpace:async()=>({page:()=>p,finish:async()=>{}})});
 try{await import(pathToFileURL(script))}catch(e){console.log('SCRIPT',e.message)}
+if(process.env.BW_STATS)try{const{execSync}=await import('node:child_process');console.log('STATS',execSync(process.env.BW_STATS).toString().trim())}catch(e){console.log('STATS failed')}
 c.stdin.end();c.kill();process.exit(0);

@@ -1,8 +1,9 @@
 const fs = await import('node:fs');
-const NAME = process.env?.BENCH_NAME || fs.readFileSync('/tmp/bench-name', 'utf8').trim(), OUT = '/tmp/bench-out';
+const NAME = fs.readFileSync('/tmp/bench-name', 'utf8').trim(), OUT = '/tmp/bench-out';
 fs.mkdirSync(OUT, { recursive: true });
 const task = await createTaskSpace('bench'), p = task.page('p1'), text = async () => (p.text ? p.text() : p.evaluate(() => document.body?.innerText || ''));
 const sites = [['vnexpress', 'https://vnexpress.net', 3000], ['cafef', 'https://cafef.vn', 3000], ['tiki', 'https://tiki.vn', 2000], ['vietnamkit', 'https://vietnamkit.com', 3000], ['lexrails', 'https://lexrails.ai', 3000], ['shortreel', 'https://shortreel.tv', 2000], ['evisa', 'https://evisa.kovitel.com', 2000], ['hackernews', 'https://news.ycombinator.com', 2000], ['github', 'https://github.com/context-dot-dev/blood-browser', 3000], ['wikipedia', 'https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam', 50000], ['react.dev', 'https://react.dev', 2000], ['google login', 'https://accounts.google.com/', 50], ['x.com', 'https://x.com/i/flow/login', 80], ['producthunt', 'https://www.producthunt.com', 1500], ['reddit', 'https://www.reddit.com/r/programming/', 1500]];
+try { const { targetInfo } = await p.cdp('Target.getTargetInfo'); for (const [, u] of sites) for (const name of ['geolocation', 'notifications']) await p.cdp('Browser.setPermission', { permission: { name }, setting: 'denied', origin: new URL(u).origin, browserContextId: targetInfo.browserContextId }); } catch { /* bareweb and blood ask nobody */ }
 for (const [n, u, min] of sites) {
   const t = performance.now(); let load = null, x = '', s = '';
   try { await p.goto(u, { timeout: 40000 }); load = Math.round(performance.now() - t); } catch (e) { x = String(e.message).slice(0, 120); }
