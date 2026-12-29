@@ -60,10 +60,12 @@ priv fn open_top(mut h: Host, opener: bool, name: str, size: base.Size) -> u32 {
     let v = View.new(h.o, size)
     let by = if opener { h.window_of(from) } else { NO_SLOT }
     v.creator = if opener { from } else { NO_SLOT }
-    if opener && !h.view.free_popups {
+    if h.view.boxed && !h.view.free_popups {
+        v.boxed = true
         v.sandbox_scripts = h.view.sandbox_scripts
         v.opaque_origin = h.view.opaque_origin
         v.no_popups = h.view.no_popups
+        v.no_modals = h.view.no_modals
     }
     let base_url = if h.doc.base_url.is_empty() { h.doc.url.clone() } else { h.doc.base_url.clone() }
     let ix = h.add_document(move v)
@@ -224,6 +226,9 @@ pub fn Window_open(mut rt: js.Runtime, url: str, target: str, features: str) -> 
         }
     }
     if rt.host.view.no_popups || rt.host.view.leaving || !rt.host.o.scripts { rt.host.note("window.open blocked: $to"); return js.NULL }
+    // Virtual time has one scheduler for this process. Refuse a new shared
+    // window rather than freezing two windows without a safe independent clock.
+    if rt.host.scheduler.virtual_ns != 0 { rt.host.note("window.open blocked while virtual time is paused"); return js.NULL }
     let name = if blank { "" } else { base.own(target) }
     if f.apart { open_apart(mut rt.host, if to.is_empty() { "about:blank" } else { to }, f.quiet, name); return js.NULL }
     if rt.host.tops.len() >= MAX_WINDOWS { rt.host.note("window.open blocked: too many windows"); return js.NULL }
@@ -369,6 +374,7 @@ pub fn Page.close_window(mut p: Page, context: u32) {
 pub fn Page.fresh_document(mut p: Page, url: str) {
     let context = p.host.window_of(p.host.at)
     let leaver = p.host.at
+    if !(p.host.view.arrival is .Traverse) { journal_scroll(mut p.host) }
     farewell(mut p, leaver)
     let others = 0u32
     for t in p.host.tops { if !t.closed && t.context != context { others += 1 } }
@@ -392,6 +398,7 @@ pub fn Page.fresh_document(mut p: Page, url: str) {
 /// Start the window that shows the current document from scratch, for `url`. Any other window goes.
 priv fn restart_window(mut p: Page, url: str) {
     let leaver = p.host.at
+    if !(p.host.view.arrival is .Traverse) { journal_scroll(mut p.host) }
     farewell(mut p, leaver)
     let window = p.host.window_of(p.host.at)
     let how = p.host.view.arrival
@@ -453,14 +460,21 @@ pub fn Host.crowded(h: Host) -> bool {
 /// A page can go through any number of frames. Give back the trees and heaps of those it left longest
 /// ago. Only between tasks: no script is running.
 priv fn sweep_documents(mut p: Page) {
-    let old: Vec<u32> = []
+    let retired: Vec<u32> = []
+    let deferred = false
     for d in 1..p.host.documents() {
-        if d == p.host.at || d == p.top || frame_view(p.host, d).gone { continue }
-        let ended = p.host.platform.workers.any({ w => w.doc == d && w.stopped })
-        if frame_view(p.host, d).retired || ended { old.push(d) }
+        if d == p.top || frame_view(p.host, d).gone { continue }
+        if p.host.platform.workers.any({ w => w.doc == d && w.stopped }) {
+            // hollow needs the parked document. A just-stopped worker may
+            // still be current until the next document switch.
+            if d == p.host.at { deferred = true }
+            else { hollow(mut p, d) }
+        } else if d != p.host.at && frame_view(p.host, d).retired {
+            retired.push(d)
+        }
     }
-    if old.len() > KEEP_RETIRED { for i in 0..old.len() - KEEP_RETIRED { hollow(mut p, old[i]) } }
-    p.host.sweep_at = p.host.documents() + 12
+    if retired.len() > KEEP_RETIRED { for i in 0..retired.len() - KEEP_RETIRED { hollow(mut p, retired[i]) } }
+    p.host.sweep_at = if deferred { 0 } else { p.host.documents() + 12 }
 }
 
 priv fn hollow(mut p: Page, d: u32) {
@@ -502,6 +516,7 @@ priv fn hollow(mut p: Page, d: u32) {
         v.lazy.clear()
     } }
     if d < p.host.platform.parked.len() { p.host.platform.parked[d] = WindowState {} }
+    let _ = p.host.scheduler.ticks.remove(d)
     let _ = p.host.html_api.focused.remove(d)
     p.host.html_api.decodes.retain { w => w.doc != d }
     p.host.html_api.popovers.retain { w => w.doc != d }

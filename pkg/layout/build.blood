@@ -30,6 +30,7 @@ priv struct Counter { name: base.Atom, value: i32, level: u64, reversed:bool = f
 pub struct Builder {
     pub letters: bool = false
     pub scope: base.NodeId = base.NO_NODE
+    pub only: base.NodeId = base.NO_NODE
     priv counters: Vec<Counter> = []
     /// Increments of counters so far.
     priv counted: u64 = 0
@@ -150,7 +151,7 @@ pub fn Ctx.build(mut c: Ctx, mut b: Builder, doc: dom.Document, s: css.Styles, r
     let stack: Vec<Frame> = []
     let parent = if b.scope.is_none() { doc.root } else { b.scope }
     if parent.ix >= doc.nodes.len() { return }
-    let first = doc.at(parent).first
+    let first = if b.only.is_some() { b.only } else { doc.at(parent).first }
     stack.push(Frame { next: first, box: 0, made: 0, el: base.NO_NODE, style: NONE, cb_abs: 0, cb_fix: 0 })
     if parent == doc.root { b.body = find_body(doc) }
     for key in s.pseudos.keys_view() { if key.1 is .FirstLetter { b.letters = true; break } }
@@ -192,7 +193,7 @@ priv fn walk_nodes(mut c: Ctx, mut b: Builder, doc: dom.Document, s: css.Styles,
         if host.is_some() {
             while after.is_some() && !slotted(doc, after, stack[top].slot) { after = doc.at(after).next }
         }
-        stack[top].next = after
+        stack[top].next = if top == 0 && b.only.is_some() { base.NO_NODE } else { after }
         let k = doc.at(n).kind
         if k is .Element {
             if stack[top].skip_summary && doc.is_element(n,base.atom.SUMMARY) {
@@ -367,6 +368,28 @@ priv fn enter(mut c: Ctx, mut b: Builder, doc: dom.Document, s: css.Styles, repl
                     c.w[x].flags &= ~(W_ALT | W_FALLBACK)
                     c.w[x].nat = Replaced { w:size.w,h:size.h,ratio:0.0 }
                 }
+            }
+            // Custom checkboxes and radios can generate ::before and ::after
+            // when their native appearance is disabled. Other replaced content
+            // (including other form controls and images) remains atomic.
+            let check = doc.attr(n,base.atom.TYPE) is .Some(kind) &&
+                (std.text.ascii_lower_str(base.own(kind)) == "checkbox" || std.text.ascii_lower_str(base.own(kind)) == "radio")
+            if doc.is_element(n,base.atom.INPUT) && check && s.pool[pool].appearance_none &&
+                (s.pseudos.contains((n.ix,css.Pseudo.Before)) || s.pseudos.contains((n.ix,css.Pseudo.After))) {
+                // The control itself establishes the same containing blocks
+                // before its generated children are built.
+                let l: view LStyle = c.ls[ls]
+                if l.transformed && !(l.only_filtered && doc.at(n).parent == doc.root) || l.contain & 6 != 0 {
+                    abs = x
+                    fix = x
+                } else if !(l.position is .Static) {
+                    abs = x
+                }
+                pseudo(mut c, mut b, doc, s, inner, n, .Before, abs, fix)
+                pseudo(mut c, mut b, doc, s, inner, n, .After, abs, fix)
+                // Replaced boxes remain roots, but their generated children
+                // need the normal flow wrapping used by ordinary containers.
+                c.fix_generated_children(inner)
             }
             b.counters.truncate_scope(mark,b.level + 1)
             return
@@ -940,6 +963,10 @@ priv fn not_part(k: Kind) -> bool { !is_table_part(k) }
 
 /// Once all children of `p` are there: wrap what needs an anonymous parent and decide whether `p`
 /// lays out lines or blocks.
+pub fn Ctx.fix_generated_children(mut c: Ctx, p: u32) {
+    fix_flow(mut c, p)
+}
+
 pub fn Ctx.fix_children(mut c: Ctx, p: u32) {
     let kind = c.t.boxes[p].kind
     match kind {

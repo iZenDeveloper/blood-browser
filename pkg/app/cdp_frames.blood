@@ -18,6 +18,7 @@ priv struct FrameRec {
     seen: Steps = Steps {}
     loading: bool = false
     pending_request: u64 = 0
+    pending_start: u64 = 0
     pending_loader: str = ""
     /// `document.open` calls clients know of.
     opens: u32 = 0
@@ -185,6 +186,8 @@ pub fn Cdp.make_worlds(mut c: Cdp, frame: u32) {
 
 /// The document of `frame` has gone, and with it its contexts, objects and unfinished evaluations.
 pub fn Cdp.drop_worlds(mut c: Cdp, mut p: web.Page, frame: u32) {
+    if frame == 0 && p.host.observe { p.host.end_observation(); p.host.changes = web.ChangeLog {} }
+    if frame == 0 && c.saved_checkpoint.is_some() { clear_checkpoint(mut c, mut p) }
     c.frames[frame].refs = []
     let doc = c.frames[frame].doc
     for i in 0..c.worlds.len() {

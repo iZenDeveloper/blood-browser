@@ -197,6 +197,17 @@ pub fn FontDb.kept_since(db: FontDb, f: FaceId, version: u64) -> bool {
     db.files[db.faces[f.ix.to_u64()].file.to_u64()].stamp <= version
 }
 
+/// A provisional layout must leave font requests intact for the normal
+/// layout and loading loop. The index version alone cannot say whether
+/// shaping just selected a face whose bytes have not arrived.
+pub fn FontDb.has_pending_fonts(db: FontDb) -> bool {
+    for f in db.files { if f.wanted && !f.web { return true } }
+    for r in db.web {
+        if r.scope == db.scope && r.wanted && r.entry.is_none() && !r.failed { return true }
+    }
+    false
+}
+
 /// Paths of files whose bytes a chosen face needs. Asking clears the list.
 pub fn FontDb.missing(mut db: FontDb) -> Vec<str> {
     let out: Vec<str> = []

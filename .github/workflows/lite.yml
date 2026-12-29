@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - name: Tests
         run: |
-          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund @context-dot-dev/blood-browser@0.1.1
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund @context-dot-dev/blood-browser@0.1.12
           BLOOD_BROWSER="$(find "$RUNNER_TEMP/browser" -path '*linux-x64*' -type f -name blood-browser)"
           export BLOOD_BROWSER
           cd lite && npm test && node bin/blood-lite.mjs nodejs test/parity.js && node bin/blood-lite.mjs stop

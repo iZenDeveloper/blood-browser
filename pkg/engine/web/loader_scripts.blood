@@ -35,12 +35,18 @@ pub struct Scripts {
     priv named: Vec<base.NodeId> = []
     pub items: Vec<Script> = []
     pub resources: Vec<(base.NodeId, bool)> = []
+    /// Media events belong to this document, never the currently-entered sibling frame.
+    pub media_events: Vec<(u32, u64, base.NodeId, str)> = []
     pub images: Map<u32, Vec<base.NodeId>> = Map.new()
     pub callbacks: Map<u32, Timer> = Map.new()
     /// Child-list records between parser yields. Empty on pages without
     /// child-list observers. Binding handles live in the parked script heap.
     pub watch_parser: bool = false
     pub parser_edits: Vec<dom.Change> = []
+    /// SVG animations that wait for the document to load.
+    pub timed: Vec<base.NodeId> = []
+    /// Where those of a loaded document are: svg_events.blood.
+    pub timing: Map<u32, Timing> = Map.new()
     pub write_depth: u32 = 0
     pub suspended: bool = false
     /// The parser stopped at the end of this script, and observers hear of it before anyone decides what it is.
@@ -226,6 +232,15 @@ priv fn script_tasks(mut p: Page) -> bool {
             let _ = dispatch(mut p, .HtmlResources)
             changed = true
         }
+        let media_events = std.mem.take(mut p.host.view.scripts.media_events)
+        let opened = p.host.view.scripts.opens
+        for (ix, generation, n, kind) in media_events {
+            if p.host.view.scripts.opens != opened { break }
+            // A durationchange handler can start a different load before loadedmetadata.
+            if ix >= p.host.html_api.media.len() || p.host.html_api.media[ix].generation != generation { continue }
+            fire(mut p, kind, n)
+            changed = true
+        }
         let finished = std.mem.take(mut p.host.view.scripts.resources)
         let before = p.host.view.scripts.opens
         for r in finished {
@@ -305,11 +320,13 @@ priv fn script_tasks(mut p: Page) -> bool {
                 if p.host.view.pending != 0 { p.host.view.phase = .Interactive; continue }
             }
             p.host.view.scripts.loaded = true
+            reload_scroll(mut p.host)
             let root = p.host.doc.root
             fire(mut p, "readystatechange", root)
             p.host.platform.realm.timing.load_start = elapsed_ms(p.host)
             fire(mut p, "load", base.NO_NODE)
             if p.host.view.scripts.opens == opens {
+                start_timers(mut p.host)
                 p.host.view.load_over = true
                 p.host.platform.realm.timing.load_end = elapsed_ms(p.host)
                 if p.host.platform.realm.timing.largest_wanted { p.host.request_frame(0.0) }
@@ -319,8 +336,9 @@ priv fn script_tasks(mut p: Page) -> bool {
                 let child = p.host.at
                 let owner = p.host.view.owner
                 let asleep = p.host.view.asleep
+                let barred = p.host.view.barred
                 p.host.enter(p.host.view.parent)
-                if !asleep { fire(mut p, "load", owner) }
+                if !asleep { fire(mut p, if barred && holds_document(p.host.doc, owner) { "error" } else { "load" }, owner) }
                 p.host.enter(child)
             }
             // Initial page transition: after the window load checkpoint
@@ -329,6 +347,10 @@ priv fn script_tasks(mut p: Page) -> bool {
                 fire(mut p, "pageshow", base.NO_NODE)
             }
             if p.host.view.parent != NO_SLOT { left_frame(mut p.host) }
+            if p.host.view.print_pending {
+                p.host.view.print_pending = false
+                let _ = dispatch(mut p, .Print)
+            }
             changed = true
         }
     }

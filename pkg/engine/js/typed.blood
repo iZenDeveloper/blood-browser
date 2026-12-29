@@ -155,15 +155,20 @@ priv fn copy_buffer_prefix(mut rt: Runtime, dst: Value, src: Value, start: u64, 
     rt.buffers[to] = move into
 }
 
-/// Copy `count` elements from one view to another of the same kind, as a block. `false` when that isn't the same as
-/// copying them one by one: other kinds, elements out of bounds, one buffer.
-priv fn copy_elements(mut rt: Runtime, dst: Value, to: u64, src: Value, from: u64, count: u64) -> bool {
+/// Only `set` snapshots the source when views alias. A `slice` species can return
+/// a view that must see earlier writes in the same operation.
+priv fn copy_elements(mut rt: Runtime, dst: Value, to: u64, src: Value, from: u64, count: u64, snapshot: bool = false) -> bool {
     if rt.hidden(dst, 3) != rt.hidden(src, 3) { return false }
     let .Some(a) = view_span(rt, src) else { return false }
     let .Some(b) = view_span(rt, dst) else { return false }
     let width = WIDTHS[rt.hidden(src, 3).ix()]
-    if a.index == b.index || (from + count) * width > a.bytes || (to + count) * width > b.bytes { return false }
+    if (from + count) * width > a.bytes || (to + count) * width > b.bytes { return false }
     if count == 0 { return true }
+    if a.index == b.index {
+        if !snapshot { return false }
+        rt.buffers[b.index].copy_within(b.off + to * width, a.off + from * width, count * width)
+        return true
+    }
     let into = std.mem.take(mut rt.buffers[b.index])
     into.copy_from_slice(b.off + to * width, rt.buffers[a.index], a.off + from * width, count * width)
     rt.buffers[b.index] = move into
@@ -522,4 +527,46 @@ pub fn Runtime.detach_array_buffer(mut rt: Runtime, buffer: Value) fails { Throw
         fail rt.type_error("Expected a detachable ArrayBuffer")
     }
     detach_buffer(mut rt, buffer)
+}
+
+/// A fixed Float32Array for native Web APIs. The result is an ordinary JS view
+/// whose backing store is GC-owned and therefore stays writable from script.
+priv const FLOAT32_KIND: u32 = 10
+
+pub fn Runtime.new_float32_array(mut rt: Runtime, length: u32) -> Value fails { Throw } {
+    typed_alloc(mut rt, rt.proto(P_INT8_ARRAY + FLOAT32_KIND), FLOAT32_KIND, length.to_u64())?
+}
+
+/// Check a channel before acquiring a multi-channel buffer without
+/// running user code or throwing for a detached view.
+pub fn Runtime.has_float32_samples(rt: Runtime, v: Value) -> bool {
+    rt.class_of(v) == CLASS_TYPED_ARRAY && rt.hidden(v, 3).ix() == FLOAT32_KIND && view_span(rt, v).is_some()
+}
+
+/// Copy or mix a bounded span without allocating property names or invoking
+/// user code. Resolve the views here so offsets and detached buffers are checked.
+pub fn Runtime.float32_samples(mut rt: Runtime, dst: Value, start: u32, src: Value, offset: u32, count: u32, mix: bool, gain: f32) fails { Throw } {
+    if rt.class_of(src) != CLASS_TYPED_ARRAY || rt.hidden(src, 3).ix() != FLOAT32_KIND ||
+        rt.class_of(dst) != CLASS_TYPED_ARRAY || rt.hidden(dst, 3).ix() != FLOAT32_KIND {
+        fail rt.type_error("Expected a Float32Array")
+    }
+    let .Some(s) = view_span(rt, src) else { fail rt.type_error("Detached input") }
+    let .Some(d) = view_span(rt, dst) else { fail rt.type_error("Detached output") }
+    let from = offset.to_u64() * 4
+    let to = start.to_u64() * 4
+    if from >= s.bytes || to >= d.bytes { return }
+    let n = std.num.min(count.to_u64(), std.num.min(s.bytes - from, d.bytes - to) / 4)
+    let backwards = s.index == d.index && d.off + to > s.off + from
+    for j in 0..n {
+        if j % 4096 == 0 { rt.poll()? }
+        let i = if backwards { n-1-j } else { j }
+        let bits = read_bits(rt, s, from + 4*i, 4, true)
+        let result = bits
+        if mix {
+            let sample = std.f32.from_bits(bits.to_u32())
+            let old = std.f32.from_bits(read_bits(rt, d, to + 4*i, 4, true).to_u32())
+            result = (old + sample * gain).to_bits().to_u64()
+        }
+        write_bits(mut rt, d, to + 4*i, 4, true, result)
+    }
 }

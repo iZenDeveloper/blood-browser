@@ -1,9 +1,13 @@
 namespace js
 
 priv fn verify_script(src: str, expected: str) fails { std.sys.IoError } {
+    verify_script_with_deadline(src, expected, 2_000_000_000)?
+}
+
+priv fn verify_script_with_deadline(src: str, expected: str, deadline_ns: u64) fails { std.sys.IoError } {
     let rt = Runtime.new()?
     defer rt.close()
-    rt.set_deadline(std.perf.now_ns() + 2000000000)
+    rt.set_deadline(std.perf.now_ns() + deadline_ns)
     let actual = try { let v = rt.eval_script(src, "test.js")?; rt.to_text(v)? } catch {
         Throw { v } => rt.format_uncaught(v)
     }
@@ -38,6 +42,41 @@ test "loops, spread, destructuring and templates" {
     verify_script("let xs=[1,2,3]; let s=0; for(const x of xs){s+=x} s", "6")?
     verify_script("let [a,b=3,...xs]=[1,,4,5]; let {q}={q:2}; a+b+q+xs[0]", "10")?
     verify_script("let a=[1,...[2,3]]; let f=(...xs)=>xs[2]; `x=$${f(...a)}`", "x=3")?
+}
+
+test "a deadline stops inside a dense prefix" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    let input = rt.eval_script("Array(300000).fill(1)", "setup")?
+    let it = rt.iterate(input)?
+    let out = rt.new_array([])
+    let live = rt.root(it.object)
+    defer rt.unroot(live)
+    let target = rt.root(out)
+    defer rt.unroot(target)
+    rt.set_deadline(std.perf.now_ns() - 1)
+    // Reserve 255 iterations before the next mandatory clock read.
+    rt.fuel = 1024
+    rt.unweighed = 0
+    let result = try append_rest(mut rt, out, it)
+    assert result.is_err() && rt.terminated
+    assert rt.array_len(out.ix()) == 255
+}
+
+test "heap pressure stops inside a dense prefix" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    let input = rt.eval_script("Array(300000).fill(1)", "setup")?
+    let it = rt.iterate(input)?
+    let out = rt.new_array([])
+    let live = rt.root(it.object)
+    defer rt.unroot(live)
+    let target = rt.root(out)
+    defer rt.unroot(target)
+    rt.set_heap_limit(rt.live_bytes + rt.debt + 65536)
+    let result = try append_rest(mut rt, out, it)
+    assert result.is_err() && rt.terminated
+    assert rt.array_len(out.ix()) > 0 && rt.array_len(out.ix()) < rt.array_len(input.ix())
 }
 
 test "global lexical survives GC, deadline is uncatchable" {
@@ -314,4 +353,17 @@ test "this, new.target and super in arrow functions and evals inside a direct ev
 
 test "the source text of a class without a constructor" {
     verify_script("class A{x=1} class B extends A{} var C=class{},D=eval('(class { static z = 1 })'); var out=[A,B,C,D,new Proxy(B,{})].map(String); out.push(A.bind().toString()); out.join('|')", "class A{x=1}|class B extends A{}|class{}|class { static z = 1 }|function () { [native code] }|function () { [native code] }")?
+}
+
+test "an object keyed by powers of two keeps no list up to the largest" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    // What TypeScript makes of an enum of flags.
+    let flags = rt.eval_script("var F = {}; for (let i = 0; i < 28; i++) F[F['f' + i] = 1 << i] = 'f' + i; F", "test.js")?
+    assert rt.list_cap(rt.elems(flags.ix())) <= 2048
+    let seen = rt.eval_script("[Object.keys(F).length, Object.keys(F).slice(9, 13), Object.keys(F)[28], F[1], F[1024], F[2048], F[134217728], F.f27, F[3], 4096 in F, 4097 in F, delete F[4096], F[4096]].join()", "test.js")?
+    assert rt.to_text(seen)? == "56,512,1024,2048,4096,f0,f0,f10,f11,f27,134217728,,true,false,true,"
+    // Keys without large gaps still share one, in whatever steps they come.
+    let near = rt.eval_script("var N = {}; for (let i = 0; i < 5000; i++) N[i * 3] = i; N", "test.js")?
+    assert rt.list_cap(rt.elems(near.ix())) >= 14998
 }

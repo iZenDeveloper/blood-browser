@@ -75,7 +75,7 @@ pub fn Storage_named_set(mut rt: js.Runtime, this: Handle, key: str, v: js.Value
     used += storage_size(value)
     if used > STORAGE_BYTES { fail win_error(mut rt, "QuotaExceededError", "Storage quota exceeded") }
     let index = rt.host.slots.storage.at[this.ix].area
-    if rt.host.documents() > 1 || rt.host.platform.observe_storage {
+    if rt.host.documents() > 1 || rt.host.platform.observe_storage || rt.host.tools.on {
         let old = rt.host.platform.areas[index].data.items.lookup(key)
         storage_changed(mut rt.host, index, .Some(base.own(key)), old, .Some(value.clone()))
     } else { storage_dirty(mut rt.host, index) }
@@ -145,9 +145,13 @@ priv fn cookies(mut h: Host, line: str) -> str {
 pub fn Document_cookie(mut rt: js.Runtime) -> str { if rt.host.tools.no_cookies { "" } else { cookies(mut rt.host, "") } }
 pub fn Document_set_cookie(mut rt: js.Runtime, value: str) {
     if rt.host.tools.no_cookies { return }
-    let heard = rt.host.bindings.singletons.lookup(CLS_COOKIE_STORE)
-    let before = if heard.is_some() { cookies(mut rt.host, "") } else { "" }
+    let heard = cookies_heard(rt)
+    let before = if heard { cookies(mut rt.host, "") } else { "" }
     let _ = cookies(mut rt.host, value)
     rt.host.tools.cookies_dirty = true
-    if heard is .Some(store) { let after = cookies(mut rt.host, ""); cookies_changed(mut rt, store, before, after) }
+    if heard {
+        let after = cookies(mut rt.host, "")
+        let store = win_object(mut rt, CLS_COOKIE_STORE)
+        cookies_changed(mut rt, store, before, after)
+    }
 }

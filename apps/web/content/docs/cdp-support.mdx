@@ -39,6 +39,17 @@ This list excludes events and generic enable or disable fallbacks.
 | --- | --- |
 | `trigger` | Handler |
 
+## Blood
+
+| Command | Dispatch |
+| --- | --- |
+| `begin` | Handler |
+| `checkpoint` | Handler |
+| `drain` | Handler |
+| `end` | Handler |
+| `evaluate` | Handler |
+| `restore` | Handler |
+
 ## Browser
 
 | Command | Dispatch |
@@ -160,7 +171,7 @@ This list excludes events and generic enable or disable fallbacks.
 | `setTimezoneOverride` | Handler |
 | `setTouchEmulationEnabled` | Handler |
 | `setUserAgentOverride` | Handler |
-| `setVirtualTimePolicy` | Refused |
+| `setVirtualTimePolicy` | Handler |
 | `setVisibleSize` | Handler |
 
 ## Extensions
@@ -169,6 +180,7 @@ This list excludes events and generic enable or disable fallbacks.
 | --- | --- |
 | `getExtensions` | Handler |
 | `loadUnpacked` | Handler |
+| `triggerAction` | Handler |
 | `uninstall` | Handler |
 
 ## Fetch
@@ -271,6 +283,7 @@ This list excludes events and generic enable or disable fallbacks.
 | --- | --- |
 | `changeAppUserSettings` | Handler |
 | `getOsAppState` | Fixed reply |
+| `install` | Handler |
 | `launch` | Handler |
 | `uninstall` | Handler |
 
@@ -366,6 +379,8 @@ This list excludes events and generic enable or disable fallbacks.
 
 | Command | Dispatch |
 | --- | --- |
+| `disable` | Fixed reply |
+| `enable` | Refused |
 | `setIgnoreCertificateErrors` | Handler |
 
 ## ServiceWorker

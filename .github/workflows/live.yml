@@ -1,4 +1,4 @@
-# Real sites, which change and refuse: a report, not a gate. The last Intel Mac program beside the 0.1.1 release.
+# Real sites, which change and refuse: a report, not a gate. The last Intel Mac program beside the 0.1.12 release.
 name: Live
 
 on:
@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - { runner: macos-15-intel, engine: branch }
-          - { runner: ubuntu-24.04, engine: 0.1.1 }
+          - { runner: ubuntu-24.04, engine: 0.1.12 }
     runs-on: ${{ matrix.runner }}
     name: ${{ matrix.engine }}
     timeout-minutes: 20

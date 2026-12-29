@@ -33,6 +33,8 @@ priv struct Stage {
     output: u32 = 2
     /// Family of what is written to `output`.
     output_kind: u32 = FLOAT
+    /// The shader sets `gl_FragDepth`, so the depth is known only after it ran.
+    sets_depth: bool = false
     coord: u32 = 6
     killed: u32 = 10
     point: u32 = 11

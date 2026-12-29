@@ -45,7 +45,7 @@ The link carries a random key in its fragment and dies when control goes back. T
 | Key | Variable | Default |
 |---|---|---|
 | `browser` | `BLOOD_BROWSER` | `~/.blood-lite/bin`, PATH or npm; `docker` forces Docker |
-| `image` | `BLOOD_LITE_IMAGE` | the 0.1.1 release |
+| `image` | `BLOOD_LITE_IMAGE` | the 0.1.12 release |
 | `dockerBrowser` | `BLOOD_LITE_DOCKER_BROWSER` | a Linux `blood-browser` to run in the container instead of the image's |
 | `dockerMemory` | `BLOOD_LITE_DOCKER_MEMORY` | `1400m` |
 | `viewHost`, `viewPort` | `BLOOD_LITE_VIEW_HOST`, `BLOOD_LITE_VIEW_PORT` | `127.0.0.1`, `9388` |
@@ -58,10 +58,10 @@ The profile in `~/.blood-lite/profile` holds signed-in cookies, unencrypted and 
 
 ## Engine fixes in this fork
 
-Not in the 0.1.1 release; the program for Intel Macs has them, and so has a build from source.
+Not in the 0.1.12 release; the program for Intel Macs has them, and so has a build from source.
 
 - Inline handlers (`onclick="…"`) see the page's own variables named `d` and `f`.
-- The start of a document is no longer lost when the one before it reads a cookie or makes a synchronous request as it leaves. It hit about half the moves from one page of Google's sign-in to the next. `goto()` avoids it on 0.1.1 too; a link clicked in a page does not. `test/leaving.js` shows it.
+- The start of a document is no longer lost when the one before it reads a cookie or makes a synchronous request as it leaves. It hit about half the moves from one page of Google's sign-in to the next. `goto()` avoids it on 0.1.12 too; a link clicked in a page does not. `test/leaving.js` shows it.
 
 ## Known limits
 

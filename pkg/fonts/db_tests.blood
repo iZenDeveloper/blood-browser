@@ -51,7 +51,9 @@ test "an indexed file is asked for once a face needs it" {
     let f = db.select(Query { families: ["Fix Sans"] }, 'A')
     assert db.metrics(f, 10.0).ascent == 9.0
     assert db.shape("A", f, ShapeOptions { size: 10.0 }).width == 5.0
+    assert db.has_pending_fonts()
     assert db.missing() == ["/a.ttf"]
+    assert !db.has_pending_fonts()
     assert db.missing().is_empty()
     db.add_file("/a.ttf", fix(FIX_SIMPLE))
     assert db.shape("A", f, ShapeOptions { size: 10.0 }).width == 6.0
@@ -209,9 +211,9 @@ test "rounding the descent down leaves the baseline alone" {
     assert m.ascent == 11.0 && m.descent == 2.0
 }
 
-/// Chrome on Linux asks fontconfig for coverage only, then thickens what it gets: bold Thai has the regular
-/// font's widths. A family the page names still gives its real bold.
-test "script fallback is the regular face, thickened for bold text" {
+/// Fallback glyphs honor the requested weight. The best available bold face wins; a regular-only fallback is
+/// synthesized. A family the page names also gives its real bold.
+test "script fallback honors requested bold weight" {
     let db = FontDb.new()
     db_add_entry(mut db,FaceInfo { families:["DejaVu Sans"],coverage:[32,126] },0,0)
     db_add_entry(mut db,FaceInfo { families:["Noto Sans"],coverage:[32,126] },0,0)
@@ -225,7 +227,7 @@ test "script fallback is the regular face, thickened for bold text" {
     assert db.info(thai).postscript == "Thai-Regular"
     q.weight = 700
     let heavy = db.select(q, 0xE01)
-    assert db.info(heavy).postscript == "Thai-Regular" && db.synth(heavy) == (true, false)
+    assert db.info(heavy).postscript == "Thai-Bold" && db.synth(heavy) == (false, false)
     q.families = ["Noto Sans Thai"]
     let named = db.select(q, 0xE01)
     assert db.info(named).postscript == "Thai-Bold" && db.synth(named) == (false, false)

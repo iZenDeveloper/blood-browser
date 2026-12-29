@@ -171,7 +171,7 @@ test('the sign-in is still there after the browser restarts', async () => {
   a.c.close(); await cli(['stop']); a = await api(); t = await a.globals.createTaskSpace('again'); p = t.page('p1');
   await p.goto(`${base}/me`); assert.equal(await p.evaluate('document.body.innerText.trim()'), 'Signed in');
 });
-test('attribute handlers see the page\'s own d and f', { skip: process.env.ENGINE !== 'branch' && 'fixed in this branch\'s engine, not in 0.1.1' }, async () => {
+test('attribute handlers see the page\'s own d and f', { skip: process.env.ENGINE !== 'branch' && 'fixed in this branch\'s engine, not in 0.1.12' }, async () => {
   await p.goto(`data:text/html,<script>var d=7,f=8</script><button onclick="window.v=[d,f].join()">Go</button>`); await p.click('text=Go');
   assert.equal(await p.evaluate('window.v'), '7,8');
 });

@@ -325,7 +325,7 @@ export class Page {
     if (!/^[a-z][\w+.-]*:/i.test(url)) url = `https://${url}`;
     this.info_ = { ...this.info_, ...await this.c.call('revive', { id: this.spaceId, label: this.label }) };
     if (this.dialog) await this.dismissDialog();
-    // Blood 0.1.1 can lose the start of a document that arrives while a busy one still stands. Leave that one first.
+    // Blood 0.1.12 can lose the start of a document that arrives while a busy one still stands. Leave that one first.
     const now = await this.url(), rest = (u) => u.split('#')[0];
     if (/^https?:/.test(now) && !(url.includes('#') && rest(now) === rest(url))) await this.navigation(() => this.cdp('Page.navigate', { url: 'about:blank' }), url, 'load', timeout);
     return this.navigation(() => this.cdp('Page.navigate', { url, referrer: referer }), url, waitUntil, timeout);

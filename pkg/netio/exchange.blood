@@ -76,6 +76,15 @@ pub fn Io.job_send(mut io: Io, j: u32) needs { std.sys.Fs, std.sys.Net, std.sys.
     if io.jobs[ji].url.host.is_empty() { io.job_fail(j, .BadUrl, "the URL has no host"); return }
     let host = io.jobs[ji].url.host.clone()
     if !origin_allowed(io.config,io.jobs[ji].url) { io.job_fail(j,.Blocked,"Origin outside the configured allowlist"); return }
+    if io.jobs[ji].hops > 0 && io.jobs[ji].req.worker_policy is .Some(policy) && !policy.allows(io.jobs[ji].url) {
+        io.job_fail(j, .Blocked, "Worker script redirect blocked by Content Security Policy", true)
+        return
+    }
+    // Both cache hits and inspected network redirects pass through here.
+    if io.jobs[ji].hops > 0 && io.jobs[ji].req.object_policy is .Some(policy) && !policy.allows(io.jobs[ji].url) {
+        io.job_fail(j, .Blocked, "Object redirect blocked by Content Security Policy")
+        return
+    }
     if host_in_list(bare_host(host), io.config.block_hosts) { io.job_fail(j, .Blocked, "$host is blocked"); return }
     let port = io.jobs[ji].url.port ?? (if scheme == "https" { 443 } else { 80 })
     if io.jobs[ji].url.port is .Some(p) {
@@ -90,6 +99,10 @@ pub fn Io.job_send(mut io: Io, j: u32) needs { std.sys.Fs, std.sys.Net, std.sys.
         }
         if rel != .Same && io.jobs[ji].req.mode == .SameOrigin { io.job_fail(j, .Cors, "$host is not the page's own origin"); return }
         if (rel != .Same || io.jobs[ji].tainted) && io.jobs[ji].req.mode == .Cors { io.jobs[ji].cors = true }
+    }
+    if blocks_mixed_content(io.jobs[ji].req.mode, io.jobs[ji].req.dest, io.jobs[ji].page, io.jobs[ji].url, io.jobs[ji].req.chain) {
+        io.job_fail(j, .Blocked, "Mixed Content: the page at '${io.jobs[ji].req.referrer}' was loaded over HTTPS, but requested an insecure resource '${io.jobs[ji].url.text}'. This request has been blocked; the content must be served over HTTPS.")
+        return
     }
     io.jobs[ji].status = 0
     io.jobs[ji].body = []
@@ -271,7 +284,7 @@ priv fn Io.sent_headers(io: Io, ji: u64, protocol: str) -> Vec<Header> {
     sent
 }
 
-pub fn Io.job_fail(mut io: Io, j: u32, kind: net.ErrorKind, message: str) needs { std.sys.Net, std.sys.Poll } {
+pub fn Io.job_fail(mut io: Io, j: u32, kind: net.ErrorKind, message: str, worker_csp: bool = false) needs { std.sys.Net, std.sys.Poll } {
     let ji = j.to_u64()
     if io.jobs[ji].phase == .Free { return }
     if io.jobs[ji].cors && kind != .Aborted && !io.permissions.is_empty() {
@@ -282,8 +295,12 @@ pub fn Io.job_fail(mut io: Io, j: u32, kind: net.ErrorKind, message: str) needs 
     io.job_detach(j)
     if io.jobs[ji].issuer { io.issuer_came(j, []); return }
     let id = io.jobs[ji].id
+    let cookies = io.jobs[ji].cookies
     if kind == .ProxyAuth && !io.jobs[ji].req.inspect { io.refuse(id, .Proxy, "the proxy rejected the credentials") }
-    else { io.emit(.Failed { id, kind, message: net.own(message), sent: move sent }) }
+    else {
+        let blocked_url = if worker_csp { io.jobs[ji].url.text.clone() } else { "" }
+        io.emit(.Failed { id, kind, message: net.own(message), sent: move sent, cookies, blocked_url: move blocked_url })
+    }
     io.job_free(j)
 }
 
@@ -320,7 +337,7 @@ pub fn Io.job_head(mut io: Io, j: u32, status: u16, reason: str, headers: Vec<ne
     if io.sends_cookies(ji) {
         let rel = io.cookie_rel(ji)
         let nav = io.jobs[ji].req.dest == .Document
-        for h in headers { if h.name == "set-cookie" { io.jar.set_line(io.jobs[ji].url, h.value, CookieFrom.Http, rel, nav, io.unix,cookie_top(io.jobs[ji].req,io.jobs[ji].url),cookie_ancestor(io.jobs[ji].req,io.jobs[ji].url)) } }
+        for h in headers { if h.name == "set-cookie" { io.jobs[ji].cookies = true; io.jar.set_line(io.jobs[ji].url, h.value, CookieFrom.Http, rel, nav, io.unix,cookie_top(io.jobs[ji].req,io.jobs[ji].url),cookie_ancestor(io.jobs[ji].req,io.jobs[ji].url)) } }
     }
     io.jobs[ji].hollow = false
     if status != 304 && !io.check_opaque(j,status,headers) { return false }
@@ -422,7 +439,7 @@ pub fn Io.emit_head(io: Io, ji: u64, status: u16, reason: str, headers: Vec<net.
     }
     io.emit(.Head { id: io.jobs[ji].id, head: net.Head {
         timing: move timing, wire: move wire, status, status_text: net.own(reason), url: io.jobs[ji].url.text.clone(), redirected: io.jobs[ji].hops > 0
-        headers: move list, protocol: net.own(protocol), opaque: io.job_opaque(ji), cors:io.jobs[ji].cors
+        headers: move list, protocol: net.own(protocol), opaque: io.job_opaque(ji), cors:io.jobs[ji].cors, cookies: io.jobs[ji].cookies
         corp_blocked: io.job_opaque(ji) && corp_blocks(headers, io.jobs[ji].url, io.jobs[ji].rel)
     } })
 }
@@ -447,6 +464,7 @@ pub fn Io.job_body(mut io: Io, j: u32, bytes: [u8]) needs { std.sys.Net, std.sys
     }
     let out: Vec<u8> = []
     let r = try io.jobs[ji].decoding[0].feed(bytes, mut out)
+    if r is .Ok(_) && io.jobs[ji].req.stream { io.jobs[ji].decoding[0].flush(mut out) }
     if !io.job_decoded(j, move out) { return }
     if r is .Err(e) { io.job_fail(j, if e == .TooLarge { .TooLarge } else { .Protocol }, if e == .TooLarge { "the answer is larger than allowed" } else { "the answer could not be decompressed" }) }
 }
@@ -527,11 +545,12 @@ priv fn Io.job_redirect(mut io: Io, j: u32, status: u16, location: str, reason: 
         let next_req = std.mem.replace(mut io.jobs[ji].req, Request { url: "" })
         next_req.url = to.text.clone()
         next_req.method = io.jobs[ji].method.clone()
-        next_req.chain = Chain { dropped_body: next_req.chain.dropped_body || m != next_req.method, hops: io.jobs[ji].hops, rel: io.jobs[ji].rel, tainted: io.jobs[ji].tainted,
+        next_req.chain = Chain { secure_context: next_req.chain.secure_context, form_submission: next_req.chain.form_submission,
+            dropped_body: next_req.chain.dropped_body || m != next_req.method, hops: io.jobs[ji].hops, rel: io.jobs[ji].rel, tainted: io.jobs[ji].tainted,
             cors: io.jobs[ji].cors, end_ns: io.jobs[ji].end_ns }
         let head = Head {
             status, status_text: net.own(reason), url: io.jobs[ji].url.text.clone(), headers: headers.clone()
-            redirected: io.jobs[ji].hops > 1, protocol: net.own(protocol), hop: [move next_req]
+            redirected: io.jobs[ji].hops > 1, protocol: net.own(protocol), hop: [move next_req], cookies: io.jobs[ji].cookies
         }
         io.emit(.Head { id: io.jobs[ji].id, head: move head })
         io.job_free(j)

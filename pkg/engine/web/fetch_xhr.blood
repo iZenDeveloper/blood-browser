@@ -351,7 +351,13 @@ priv fn xhr_sync(mut rt: js.Runtime, h: Handle, id: u64, deadline: u64) fails { 
                 let failed = e is .Failed
                 let last = failed || e is .Done
                 if last { let _ = finish_load(mut rt.host,id) }
+                // Synchronous callbacks run under this response, as network_event does for async ones.
+                let previous = rt.host.cause
+                if rt.host.observe && rt.host.cause.epoch == rt.host.observation && e is .Head | .Data | .Done {
+                    rt.host.cause.response = id
+                }
                 xhr_event(mut rt,h,move e)
+                rt.host.cause = previous
                 if failed { fail dom_error(mut rt,"NetworkError","Failed to load") }
                 if last { return }
             }
