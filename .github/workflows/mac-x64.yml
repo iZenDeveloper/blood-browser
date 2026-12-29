@@ -38,8 +38,6 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq clang lld fonts-liberation zstd >/dev/null
           ./install.sh toolchain
           export PATH="$HOME/.blood/bin:$PATH"
-          # The version upstream gives its releases, which the source itself does not carry.
-          node packaging/version.mjs stamp "$(cat packaging/mac-x64/VERSION)"
           (while sleep 60; do free -m | awk 'NR > 1 { printf "%s %s/%s  ", $1, $3, $2 } END { print "" }'; done) &
           /usr/bin/time -v blood build "$ENTRY" --release --target macos-x64 --emit ir -o "$RUNNER_TEMP/ir" 2>&1 | grep -vE '^\s+(Page size|Signals|Socket|Average|Swaps|Exit|File system)'
           python3 packaging/mac-x64/prepare.py "$RUNNER_TEMP/ir" "$RUNNER_TEMP/x64"
@@ -97,7 +95,6 @@ jobs:
           path: blood-browser
       - name: Smoke tests
         run: |
-          test "$(./blood-browser version)" = "blood-browser $(cat packaging/mac-x64/VERSION)"
           # These runners are slow at times, and the deepest recursion has five seconds of its own: once more, then.
           node tests/smoke/smoke.mjs "$PWD/blood-browser" --js || { sleep 20; node tests/smoke/smoke.mjs "$PWD/blood-browser" --js; }
           node packaging/font-smoke.mjs "$PWD/blood-browser"
